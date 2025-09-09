@@ -534,6 +534,33 @@
 	margin-top: 8px;
 }
 
+/* 悬浮歌词按钮样式 */
+.blyrics-floating-lyrics-button {
+	background-color: var(--blyrics-footer-bg-color);
+	border: 1px solid var(--blyrics-footer-border-color);
+	border-radius: var(--blyrics-border-radius);
+	color: var(--blyrics-ui-text-color);
+	cursor: pointer;
+	font-family: var(--blyrics-font-family);
+	font-size: 1.2rem;
+	font-weight: 600;
+	padding: 0.5rem 1rem;
+	transition: all 0.3s ease;
+	white-space: nowrap;
+}
+
+.blyrics-floating-lyrics-button:hover {
+	background-color: rgba(255, 255, 255, 0.2);
+	border-color: rgba(255, 255, 255, 0.3);
+	transform: translateY(-1px);
+}
+
+.blyrics-floating-lyrics-button:active {
+	transform: translateY(0);
+}
+
+/* 悬浮歌词画中画样式 - 现在使用 Picture-in-Picture API */
+
 /* Romanization */
 .blyrics--romanized {
 	/* font-style: italic; */

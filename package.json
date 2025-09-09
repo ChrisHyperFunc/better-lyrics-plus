@@ -1,5 +1,51 @@
 {
-	"devDependencies": {
-		"@biomejs/biome": "2.0.4"
-	}
+  "name": "better-lyrics-plus",
+  "version": "3.0.0",
+  "description": "Floating, time-synced lyrics for YouTube Music with real-time translations, multilingual support, and customizable themes",
+  "main": "src/index.js",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "build-chrome": "bash scripts/build-chrome.sh",
+    "build-firefox": "bash scripts/build-firefox.sh",
+    "build-edge": "bash scripts/build-edge.sh",
+    "watch": "bash scripts/watch.sh",
+    "lint": "bash scripts/lint.sh",
+    "bump-ver": "bash scripts/bump-ver.sh",
+    "publish-chrome": "bash scripts/publish-chrome.sh",
+    "publish-firefox": "bash scripts/publish-firefox.sh",
+    "publish-edge": "bash scripts/publish-edge.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.0.4"
+  },
+  "dependencies": {
+    "postcss": "^8.4.0",
+    "postcss-cli": "^10.1.0",
+    "autoprefixer": "^10.4.0",
+    "cssnano": "^6.0.0",
+    "terser": "^5.24.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "keywords": [
+    "youtube-music",
+    "lyrics",
+    "browser-extension",
+    "chrome-extension",
+    "firefox-addon",
+    "edge-extension",
+    "better-lyrics-plus",
+    "enhanced-lyrics"
+  ],
+  "author": "Better Lyrics Plus Team",
+  "license": "GPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/better-lyrics-plus.git"
+  },
+  "bugs": {
+    "url": "https://github.com/your-username/better-lyrics-plus/issues"
+  },
+  "homepage": "https://github.com/your-username/better-lyrics-plus#readme"
 }

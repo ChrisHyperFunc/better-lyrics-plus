@@ -168,7 +168,7 @@ export function Landing() {
                     Elevate Your Lyrical Experience
                   </h1>
                   <p className="max-w-[600px] text-gray-500 md:text-xl dark:text-gray-400">
-                    Better Lyrics is the ultimate extension to step up your Youtube Music experience. Get beautiful
+                    Better Lyrics is the ultimate extension to step up your Spotify & Youtube Music experience. Get beautiful
                     time-synced lyrics, real-time translations, and more.
                   </p>
                 </div>
@@ -219,7 +219,7 @@ export function Landing() {
               <div className="mb-12 space-y-2 ">
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl">Features</h2>
                 <p className="max-w-[900px] text-gray-500 md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed dark:text-gray-400">
-                  Better Lyrics offers a suite of powerful features to enhance your Youtube Music experience.
+                  Better Lyrics offers a suite of powerful features to enhance your Spotify & Youtube Music experience.
                 </p>
               </div>
             </div>
@@ -358,13 +358,13 @@ export function Landing() {
               <div className="mb-12 space-y-2">
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl">Watch Better Lyrics in Action</h2>
                 <p className="max-w-[900px] text-gray-500 md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed dark:text-gray-400">
-                  See how the Better Lyrics Extension can enhance your Youtube Music experience.
+                  See how the Better Lyrics Extension can enhance your Spotify & Youtube Music experience.
                 </p>
               </div>
               <div className="w-full max-w-2xl overflow-hidden rounded-lg aspect-video">
                 <iframe
                   src="https://www.youtube.com/embed/GACsqMfhDVE"
-                  title="Better Lyrics for Youtube Music | Demo"
+                  title="Better Lyrics for Spotify & YouTube Music | Demo"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                   className="w-full h-full"
@@ -379,7 +379,7 @@ export function Landing() {
               <div className="space-y-2">
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl">What Our Users Say</h2>
                 <p className="max-w-[900px] text-gray-500 md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed dark:text-gray-400">
-                  Hear from our users about how Better Lyrics has transformed their Youtube Music experience.
+                  Hear from our users about how Better Lyrics has transformed their Spotify & Youtube Music experience.
                 </p>
               </div>
               <div className="grid max-w-5xl grid-cols-1 gap-6 pt-12 mx-auto sm:grid-cols-2 md:grid-cols-3 lg:gap-8">
@@ -430,7 +430,7 @@ export function Landing() {
                       <div className="font-medium">Kevin Patel</div>
                     </div>
                     <p className="py-2 text-left text-gray-500 dark:text-gray-400">
-                      A much needed extension for YouTube Music. It just works!!! Highly recommended.
+                      A much needed extension for Spotify & Youtube Music. It just works!!! Highly recommended.
                     </p>
                   </div>
                 </Card>

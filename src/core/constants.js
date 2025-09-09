@@ -31,6 +31,9 @@ BetterLyrics.Constants = {
   FOOTER_CLASS: "blyrics-footer",
   WATERMARK_CLASS: "blyrics-watermark",
   TIME_INFO_CLASS: "time-info style-scope ytmusic-player-bar",
+  FLOATING_LYRICS_BUTTON_CLASS: "blyrics-floating-lyrics-button",
+  FLOATING_LYRICS_WINDOW_CLASS: "blyrics-floating-lyrics-window",
+  FLOATING_LYRICS_DRAG_HANDLE_CLASS: "blyrics-floating-lyrics-drag-handle",
 
   // DOM Selectors
   SONG_IMAGE_SELECTOR: "#song-image>#thumbnail>#img",
@@ -42,6 +45,8 @@ BetterLyrics.Constants = {
   LYRICS_LOADER_ID: "blyrics-loader",
   LYRICS_WRAPPER_ID: "blyrics-wrapper",
   LYRICS_SPACING_ELEMENT_ID: "blyrics-spacing-element",
+  FLOATING_LYRICS_WINDOW_ID: "blyrics-floating-lyrics-window",
+  FLOATING_LYRICS_BUTTON_ID: "blyrics-floating-lyrics-button",
   LYRICS_DISABLED_ATTR: "blyrics-dfs",
   LYRICS_STYLIZED_ATTR: "blyrics-stylized",
   LYRICS_RTL_ATTR: "blyrics-rtl-enabled",

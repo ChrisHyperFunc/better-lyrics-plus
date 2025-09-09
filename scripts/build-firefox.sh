@@ -65,14 +65,14 @@ jq '.content_scripts[0].js = [
 ] | .background.scripts = ["src/background.min.js"]' manifest.json >manifest.json.tmp && mv manifest.json.tmp manifest.json
 
 # Create zip file
-zip -r better-lyrics.zip ./* -x "./dist/*" "LICENSE" "README.md" "./templates/*" "*.DS_Store" "${SCRIPT_DIR}/*"
+zip -r better-lyrics-plus.zip ./* -x "./dist/*" "LICENSE" "README.md" "./templates/*" "*.DS_Store" "${SCRIPT_DIR}/*"
 
 # Move zip file to dist directory
 mkdir -p $CURRENT_DIR/dist
-mv better-lyrics.zip $CURRENT_DIR/dist/better-lyrics-firefox.zip
+mv better-lyrics-plus.zip $CURRENT_DIR/dist/floating-lyrics-firefox.zip
 
 # Clean up
 cd ..
 rm -rf $TEMP_DIR
 
-echo "Build completed successfully. Zip file created at dist/better-lyrics-firefox.zip"
+echo "Build completed successfully. Zip file created at dist/floating-lyrics-firefox.zip"

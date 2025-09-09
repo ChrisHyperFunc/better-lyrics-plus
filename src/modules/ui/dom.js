@@ -127,8 +127,24 @@ BetterLyrics.DOM = {
 
       addLyricsContainer.appendChild(addLyricsLink);
 
+      // 添加悬浮歌词按钮
+      const floatingLyricsContainer = document.createElement("div");
+      floatingLyricsContainer.className = `${BetterLyrics.Constants.FOOTER_CLASS}__container`;
+
+      const floatingLyricsButton = document.createElement("button");
+      floatingLyricsButton.id = BetterLyrics.Constants.FLOATING_LYRICS_BUTTON_ID;
+      floatingLyricsButton.className = BetterLyrics.Constants.FLOATING_LYRICS_BUTTON_CLASS;
+      floatingLyricsButton.textContent = "悬浮歌词";
+      floatingLyricsButton.title = "开启悬浮歌词窗口";
+      floatingLyricsButton.addEventListener("click", () => {
+        BetterLyrics.DOM.toggleFloatingLyrics();
+      });
+
+      floatingLyricsContainer.appendChild(floatingLyricsButton);
+
       footer.appendChild(footerContainer);
       footer.appendChild(addLyricsContainer);
+      footer.appendChild(floatingLyricsContainer);
       footer.appendChild(discordLink);
 
       footer.removeAttribute("is-empty");
@@ -397,6 +413,9 @@ BetterLyrics.DOM = {
       buttonContainer.remove();
     }
 
+    // 重置悬浮歌词内容（但不清理画中画资源，保持用户选择）
+    BetterLyrics.DOM.updateFloatingLyrics("等待歌词...");
+
     BetterLyrics.DOM.clearLyrics();
   },
   /**
@@ -520,6 +539,10 @@ BetterLyrics.DOM = {
           if (!lineData.isScrolled) {
             lineData.lyricElement.classList.add(BetterLyrics.Constants.CURRENT_LYRICS_CLASS);
             lineData.isScrolled = true;
+            
+            // 更新悬浮歌词窗口
+            const currentLyricText = lineData.lyricElement.textContent || lineData.lyricElement.innerText;
+            BetterLyrics.DOM.updateFloatingLyrics(currentLyricText);
           }
         } else {
           if (lineData.isScrolled) {
@@ -761,6 +784,525 @@ BetterLyrics.DOM = {
       wrapper.appendChild(elem);
     }
     return elem;
+  },
+
+  /**
+   * 悬浮歌词画中画状态管理
+   */
+  floatingLyricsVisible: false,
+  pipVideoElement: null,
+  pipCanvas: null,
+  pipContext: null,
+  pipAnimationFrame: null,
+  pipLyricsText: "等待歌词...",
+  pipIsAnimating: false,
+
+  /**
+   * 切换悬浮歌词画中画的显示/隐藏状态
+   */
+  toggleFloatingLyrics: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 切换悬浮歌词画中画模式");
+    if (BetterLyrics.DOM.floatingLyricsVisible) {
+      BetterLyrics.DOM.hideFloatingLyrics();
+    } else {
+      BetterLyrics.DOM.showFloatingLyrics();
+    }
+  },
+
+  /**
+   * 显示悬浮歌词画中画
+   */
+  showFloatingLyrics: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 开始创建悬浮歌词画中画");
+    
+    if (BetterLyrics.DOM.floatingLyricsVisible) {
+      BetterLyrics.Utils.log("[BetterLyrics] 悬浮歌词画中画已存在，直接进入画中画模式");
+      BetterLyrics.DOM.enterPictureInPicture();
+      return;
+    }
+
+    try {
+      // 检查浏览器是否支持 Picture-in-Picture API
+      if (!document.pictureInPictureEnabled) {
+        BetterLyrics.Utils.log("[BetterLyrics] 浏览器不支持 Picture-in-Picture API");
+        alert("您的浏览器不支持画中画功能，请使用 Chrome 70+ 或 Firefox 71+ 版本");
+        return;
+      }
+
+      // 创建画布用于渲染歌词
+      BetterLyrics.DOM.createPipCanvas();
+      
+      // 创建视频元素
+      BetterLyrics.DOM.createPipVideoElement();
+      
+      // 开始渲染循环
+      BetterLyrics.DOM.startPipRendering();
+      
+      // 进入画中画模式
+      BetterLyrics.DOM.enterPictureInPicture();
+      
+      BetterLyrics.DOM.floatingLyricsVisible = true;
+      BetterLyrics.DOM.updateFloatingLyricsButton(true);
+      
+      BetterLyrics.Utils.log("[BetterLyrics] 悬浮歌词画中画创建成功");
+      
+    } catch (error) {
+      BetterLyrics.Utils.log("[BetterLyrics] 创建悬浮歌词画中画失败:", error);
+      BetterLyrics.DOM.cleanupPipResources();
+    }
+  },
+
+  /**
+   * 隐藏悬浮歌词画中画
+   */
+  hideFloatingLyrics: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 隐藏悬浮歌词画中画");
+    
+    try {
+      // 退出画中画模式
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture().catch(err => {
+          BetterLyrics.Utils.log("[BetterLyrics] 退出画中画模式失败:", err);
+        });
+      }
+      
+      // 清理资源
+      BetterLyrics.DOM.cleanupPipResources();
+      
+      BetterLyrics.DOM.floatingLyricsVisible = false;
+      BetterLyrics.DOM.updateFloatingLyricsButton(false);
+      
+      BetterLyrics.Utils.log("[BetterLyrics] 悬浮歌词画中画已隐藏");
+      
+    } catch (error) {
+      BetterLyrics.Utils.log("[BetterLyrics] 隐藏悬浮歌词画中画失败:", error);
+    }
+  },
+
+  /**
+   * 更新悬浮歌词内容
+   * @param {string} text - 当前歌词文本
+   */
+  updateFloatingLyrics: function(text) {
+    if (!BetterLyrics.DOM.floatingLyricsVisible) {
+      return;
+    }
+
+    try {
+      // 更新歌词文本
+      if (text && text.trim() !== "") {
+        BetterLyrics.DOM.pipLyricsText = text;
+        BetterLyrics.Utils.log("[BetterLyrics] 更新画中画歌词:", text);
+      } else {
+        // 如果没有当前歌词，尝试显示下一句
+        const nextLyric = BetterLyrics.DOM.getNextLyric();
+        if (nextLyric) {
+          BetterLyrics.DOM.pipLyricsText = nextLyric;
+        } else {
+          BetterLyrics.DOM.pipLyricsText = "等待歌词...";
+        }
+      }
+    } catch (error) {
+      BetterLyrics.Utils.log("[BetterLyrics] 更新悬浮歌词内容失败:", error);
+    }
+  },
+  
+  /**
+   * 获取下一句歌词
+   * @returns {string} 下一句歌词文本
+   */
+  getNextLyric: function() {
+    const lyricsData = BetterLyrics.App.lyricData;
+    if (!lyricsData || lyricsData.length === 0) return "";
+    
+    const currentTime = BetterLyrics.DOM.lastTime;
+    
+    // 查找下一句歌词
+    for (let i = 0; i < lyricsData.length; i++) {
+      if (lyricsData[i].time > currentTime) {
+        return lyricsData[i].lyricElement.textContent || "";
+      }
+    }
+    
+    return "";
+  },
+  
+  
+
+  /**
+   * 创建画中画画布
+   */
+  createPipCanvas: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 创建画中画画布");
+    
+    // 创建隐藏的画布元素
+    BetterLyrics.DOM.pipCanvas = document.createElement("canvas");
+    BetterLyrics.DOM.pipCanvas.width = 400;
+    BetterLyrics.DOM.pipCanvas.height = 200;
+    BetterLyrics.DOM.pipCanvas.style.position = "fixed";
+    BetterLyrics.DOM.pipCanvas.style.top = "-9999px";
+    BetterLyrics.DOM.pipCanvas.style.left = "-9999px";
+    BetterLyrics.DOM.pipCanvas.style.pointerEvents = "none";
+    
+    // 获取画布上下文
+    BetterLyrics.DOM.pipContext = BetterLyrics.DOM.pipCanvas.getContext("2d");
+    
+    // 添加到页面
+    document.body.appendChild(BetterLyrics.DOM.pipCanvas);
+    
+    BetterLyrics.Utils.log("[BetterLyrics] 画中画画布创建完成");
+  },
+
+  /**
+   * 创建画中画视频元素
+   */
+  createPipVideoElement: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 创建画中画视频元素");
+    
+    // 创建视频元素
+    BetterLyrics.DOM.pipVideoElement = document.createElement("video");
+    BetterLyrics.DOM.pipVideoElement.width = 400;
+    BetterLyrics.DOM.pipVideoElement.height = 200;
+    BetterLyrics.DOM.pipVideoElement.muted = true;
+    BetterLyrics.DOM.pipVideoElement.autoplay = true;
+    BetterLyrics.DOM.pipVideoElement.loop = true;
+    BetterLyrics.DOM.pipVideoElement.style.position = "fixed";
+    BetterLyrics.DOM.pipVideoElement.style.top = "-9999px";
+    BetterLyrics.DOM.pipVideoElement.style.left = "-9999px";
+    BetterLyrics.DOM.pipVideoElement.style.pointerEvents = "none";
+    
+    // 设置视频源为画布流
+    const stream = BetterLyrics.DOM.pipCanvas.captureStream(30); // 30 FPS
+    BetterLyrics.DOM.pipVideoElement.srcObject = stream;
+    
+    // 添加到页面
+    document.body.appendChild(BetterLyrics.DOM.pipVideoElement);
+    
+    // 监听视频加载事件
+    BetterLyrics.DOM.pipVideoElement.addEventListener("loadedmetadata", () => {
+      BetterLyrics.Utils.log("[BetterLyrics] 画中画视频元数据加载完成");
+    });
+    
+    BetterLyrics.Utils.log("[BetterLyrics] 画中画视频元素创建完成");
+  },
+
+  /**
+   * 开始画中画渲染循环
+   */
+  startPipRendering: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 开始画中画渲染循环");
+    
+    if (BetterLyrics.DOM.pipIsAnimating) {
+      return;
+    }
+    
+    BetterLyrics.DOM.pipIsAnimating = true;
+    BetterLyrics.DOM.renderPipFrame();
+  },
+
+  /**
+   * 渲染画中画帧
+   */
+  renderPipFrame: function() {
+    if (!BetterLyrics.DOM.pipIsAnimating || !BetterLyrics.DOM.pipContext) {
+      return;
+    }
+    
+    try {
+      const canvas = BetterLyrics.DOM.pipCanvas;
+      const ctx = BetterLyrics.DOM.pipContext;
+      
+      // 清空画布
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      
+      // 设置背景
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, "rgba(0, 0, 0, 0.9)");
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0.7)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // 设置文字样式
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      
+      // 添加文字阴影
+      ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 2;
+      
+      // 绘制歌词文本
+      const text = BetterLyrics.DOM.pipLyricsText || "等待歌词...";
+      const maxWidth = canvas.width - 40;
+      const lines = BetterLyrics.DOM.wrapText(ctx, text, maxWidth);
+      
+      const lineHeight = 30;
+      const startY = (canvas.height - (lines.length - 1) * lineHeight) / 2;
+      
+      lines.forEach((line, index) => {
+        const y = startY + index * lineHeight;
+        ctx.fillText(line, canvas.width / 2, y);
+      });
+      
+      // 重置阴影
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+    } catch (error) {
+      BetterLyrics.Utils.log("[BetterLyrics] 渲染画中画帧失败:", error);
+    }
+    
+    // 继续下一帧
+    BetterLyrics.DOM.pipAnimationFrame = requestAnimationFrame(() => {
+      BetterLyrics.DOM.renderPipFrame();
+    });
+  },
+
+  /**
+   * 文本换行处理
+   * @param {CanvasRenderingContext2D} ctx - 画布上下文
+   * @param {string} text - 要换行的文本
+   * @param {number} maxWidth - 最大宽度
+   * @returns {string[]} 换行后的文本数组
+   */
+  wrapText: function(ctx, text, maxWidth) {
+    const words = text.split(" ");
+    const lines = [];
+    let currentLine = words[0];
+    
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i];
+      const width = ctx.measureText(currentLine + " " + word).width;
+      
+      if (width < maxWidth) {
+        currentLine += " " + word;
+      } else {
+        lines.push(currentLine);
+        currentLine = word;
+      }
+    }
+    
+    lines.push(currentLine);
+    return lines;
+  },
+
+  /**
+   * 等待视频元素元数据就绪
+   * @param {HTMLVideoElement} video
+   * @param {number} timeoutMs
+   * @returns {Promise<void>}
+   */
+  waitForVideoMetadata: function(video, timeoutMs = 1500) {
+    return new Promise((resolve, reject) => {
+      if (!video) {
+        reject(new Error("Video element is null"));
+        return;
+      }
+      if (video.readyState >= 1) {
+        resolve();
+        return;
+      }
+      const onLoaded = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = (e) => {
+        cleanup();
+        reject(e);
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        video.removeEventListener("loadedmetadata", onLoaded);
+        video.removeEventListener("error", onError);
+      };
+      video.addEventListener("loadedmetadata", onLoaded, { once: true });
+      video.addEventListener("error", onError, { once: true });
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error("Timeout waiting for video metadata"));
+      }, timeoutMs);
+    });
+  },
+
+  /**
+   * 进入画中画模式
+   */
+  enterPictureInPicture: async function() {
+    const video = BetterLyrics.DOM.pipVideoElement;
+    if (!video) {
+      BetterLyrics.Utils.log("[BetterLyrics] 视频元素不存在，无法进入画中画模式");
+      return;
+    }
+
+    BetterLyrics.Utils.log("[BetterLyrics] 尝试进入画中画模式");
+
+    try {
+      // 等待元数据
+      if (video.readyState < 1) {
+        BetterLyrics.Utils.log("[BetterLyrics] 等待视频元数据加载...");
+        await BetterLyrics.DOM.waitForVideoMetadata(video, 3000);
+      }
+
+      // 确保视频处于可播放状态（流媒体通常需要调用 play）
+      if (video.paused) {
+        try {
+          await video.play();
+        } catch (playErr) {
+          BetterLyrics.Utils.log("[BetterLyrics] 尝试播放视频失败（可忽略）:", playErr);
+        }
+      }
+
+      // 如果已有其他元素在 PiP 中，先退出
+      if (document.pictureInPictureElement && document.pictureInPictureElement !== video) {
+        try {
+          await document.exitPictureInPicture();
+        } catch (exitErr) {
+          BetterLyrics.Utils.log("[BetterLyrics] 退出现有画中画失败（可忽略）:", exitErr);
+        }
+      }
+
+      await video.requestPictureInPicture();
+
+      BetterLyrics.Utils.log("[BetterLyrics] 成功进入画中画模式");
+
+      // 监听画中画状态变化（只注册一次）
+      if (!BetterLyrics.DOM._pipListenerBound) {
+        document.addEventListener("leavepictureinpicture", () => {
+          BetterLyrics.Utils.log("[BetterLyrics] 离开画中画模式");
+          BetterLyrics.DOM.floatingLyricsVisible = false;
+          BetterLyrics.DOM.updateFloatingLyricsButton(false);
+        });
+        BetterLyrics.DOM._pipListenerBound = true;
+      }
+    } catch (error) {
+      BetterLyrics.Utils.log("[BetterLyrics] 进入画中画模式失败:", error);
+      // 对 InvalidStateError 进行一次延迟重试
+      if (error && (error.name === "InvalidStateError" || /metadata/i.test(error.message || ""))) {
+        try {
+          BetterLyrics.Utils.log("[BetterLyrics] 重试进入画中画...");
+          await new Promise(r => setTimeout(r, 200));
+          await video.requestPictureInPicture();
+          BetterLyrics.Utils.log("[BetterLyrics] 重试成功，已进入画中画");
+          return;
+        } catch (e2) {
+          BetterLyrics.Utils.log("[BetterLyrics] 重试进入画中画失败:", e2);
+        }
+      }
+      alert("无法进入画中画模式，请确保浏览器支持此功能");
+    }
+  },
+
+  /**
+   * 清理画中画资源
+   */
+  cleanupPipResources: function() {
+    BetterLyrics.Utils.log("[BetterLyrics] 清理画中画资源");
+    
+    // 停止渲染循环
+    if (BetterLyrics.DOM.pipAnimationFrame) {
+      cancelAnimationFrame(BetterLyrics.DOM.pipAnimationFrame);
+      BetterLyrics.DOM.pipAnimationFrame = null;
+    }
+    
+    BetterLyrics.DOM.pipIsAnimating = false;
+    
+    // 清理视频元素
+    if (BetterLyrics.DOM.pipVideoElement) {
+      BetterLyrics.DOM.pipVideoElement.srcObject = null;
+      if (BetterLyrics.DOM.pipVideoElement.parentNode) {
+        BetterLyrics.DOM.pipVideoElement.parentNode.removeChild(BetterLyrics.DOM.pipVideoElement);
+      }
+      BetterLyrics.DOM.pipVideoElement = null;
+    }
+    
+    // 清理画布元素
+    if (BetterLyrics.DOM.pipCanvas) {
+      if (BetterLyrics.DOM.pipCanvas.parentNode) {
+        BetterLyrics.DOM.pipCanvas.parentNode.removeChild(BetterLyrics.DOM.pipCanvas);
+      }
+      BetterLyrics.DOM.pipCanvas = null;
+      BetterLyrics.DOM.pipContext = null;
+    }
+    
+    BetterLyrics.Utils.log("[BetterLyrics] 画中画资源清理完成");
+  },
+
+  /**
+   * 更新悬浮歌词按钮状态
+   * @param {boolean} isVisible - 是否可见
+   */
+  updateFloatingLyricsButton: function(isVisible) {
+    const button = document.getElementById(BetterLyrics.Constants.FLOATING_LYRICS_BUTTON_ID);
+    if (button) {
+      if (isVisible) {
+        button.textContent = "关闭画中画";
+        button.title = "关闭悬浮歌词画中画";
+      } else {
+        button.textContent = "悬浮歌词";
+        button.title = "开启悬浮歌词画中画";
+      }
+    }
+  },
+
+  /**
+   * 使元素可拖拽
+   * @param {HTMLElement} element - 要拖拽的元素
+   * @param {HTMLElement} handle - 拖拽手柄
+   */
+  makeDraggable: function(element, handle) {
+    let isDragging = false;
+    let currentX;
+    let currentY;
+    let initialX;
+    let initialY;
+    let xOffset = 0;
+    let yOffset = 0;
+
+    handle.addEventListener("mousedown", dragStart);
+    document.addEventListener("mousemove", drag);
+    document.addEventListener("mouseup", dragEnd);
+
+    function dragStart(e) {
+      // 如果点击的是控制按钮，不启动拖拽
+      if (e.target.classList.contains("blyrics-floating-control-button") || 
+          e.target.classList.contains("blyrics-floating-resize-handle")) {
+        return;
+      }
+      
+      initialX = e.clientX - xOffset;
+      initialY = e.clientY - yOffset;
+      
+      isDragging = true;
+      element.classList.add("dragging");
+      e.preventDefault();
+    }
+
+    function drag(e) {
+      if (isDragging) {
+        e.preventDefault();
+        currentX = e.clientX - initialX;
+        currentY = e.clientY - initialY;
+
+        xOffset = currentX;
+        yOffset = currentY;
+
+        element.style.transform = `translate(${currentX}px, ${currentY}px)`;
+      }
+    }
+
+    function dragEnd(e) {
+      if (isDragging) {
+        initialX = currentX;
+        initialY = currentY;
+        isDragging = false;
+        element.classList.remove("dragging");
+      }
+    }
   },
 };
 
