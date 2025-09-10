@@ -150,6 +150,8 @@ BetterLyrics.Observer = {
           document.getElementById("main-panel")
         ) {
           BetterLyrics.App.queueSongDetailsInjection = false;
+          // 记录当前歌曲名，用于画中画等待状态显示
+          BetterLyrics.DOM.currentSongTitle = detail.song || "";
           BetterLyrics.DOM.injectSongAttributes(detail.song, detail.artist);
         }
 

@@ -170,4 +170,15 @@ BetterLyrics.Constants = {
 
   NO_LYRICS_TEXT: "No lyrics found for this song",
   MUSIC_NOTES: "♪𝅘𝅥𝅮𝅘𝅥𝅯𝅘𝅥𝅰𝅘𝅥𝅱𝅘𝅥𝅲",
+  
+  // PiP (Floating Lyrics) layout defaults
+  PIP_CANVAS_WIDTH: 480,
+  PIP_CANVAS_HEIGHT: 270,
+  // Portion of total width reserved for album cover (0-0.7 recommended)
+  PIP_COVER_WIDTH_RATIO: 0.36,
+  // Text rendering defaults
+  PIP_TEXT_BASE_FONT_SIZE: 26,
+  PIP_TEXT_MIN_FONT_SIZE: 18,
+  PIP_TEXT_LINE_HEIGHT: 32,
+  PIP_TEXT_MAX_LINES: 3,
 };

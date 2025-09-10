@@ -414,7 +414,7 @@ BetterLyrics.DOM = {
     }
 
     // 重置悬浮歌词内容（但不清理画中画资源，保持用户选择）
-    BetterLyrics.DOM.updateFloatingLyrics("等待歌词...");
+    BetterLyrics.DOM.updateFloatingLyrics(BetterLyrics.DOM.currentSongTitle || "等待歌词...");
 
     BetterLyrics.DOM.clearLyrics();
   },
@@ -794,8 +794,23 @@ BetterLyrics.DOM = {
   pipCanvas: null,
   pipContext: null,
   pipAnimationFrame: null,
-  pipLyricsText: "等待歌词...",
+  pipLyricsText: "",
   pipIsAnimating: false,
+  currentSongTitle: "",
+  // PiP configurable settings (can be overridden from storage)
+  pipSettings: {
+    coverRatio: BetterLyrics.Constants.PIP_COVER_WIDTH_RATIO,
+    baseFontSize: BetterLyrics.Constants.PIP_TEXT_BASE_FONT_SIZE,
+    minFontSize: BetterLyrics.Constants.PIP_TEXT_MIN_FONT_SIZE,
+    lineHeight: BetterLyrics.Constants.PIP_TEXT_LINE_HEIGHT,
+    maxLines: BetterLyrics.Constants.PIP_TEXT_MAX_LINES,
+    width: BetterLyrics.Constants.PIP_CANVAS_WIDTH,
+    height: BetterLyrics.Constants.PIP_CANVAS_HEIGHT,
+  },
+  // PiP album cover state
+  pipCoverImage: null,
+  pipCoverLoaded: false,
+  pipCoverObserver: null,
 
   /**
    * 切换悬浮歌词画中画的显示/隐藏状态
@@ -829,6 +844,21 @@ BetterLyrics.DOM = {
         return;
       }
 
+      // 读取可配置的 PiP 设置（若存在）
+      try {
+        BetterLyrics.Storage.getStorage({
+          pipCoverRatio: BetterLyrics.Constants.PIP_COVER_WIDTH_RATIO,
+          pipMaxLines: BetterLyrics.Constants.PIP_TEXT_MAX_LINES,
+          pipBaseFontSize: BetterLyrics.Constants.PIP_TEXT_BASE_FONT_SIZE,
+          pipMinFontSize: BetterLyrics.Constants.PIP_TEXT_MIN_FONT_SIZE,
+        }, result => {
+          BetterLyrics.DOM.pipSettings.coverRatio = Math.max(0, Math.min(0.7, Number(result.pipCoverRatio) || BetterLyrics.Constants.PIP_COVER_WIDTH_RATIO));
+          BetterLyrics.DOM.pipSettings.maxLines = Math.max(1, Number(result.pipMaxLines) || BetterLyrics.Constants.PIP_TEXT_MAX_LINES);
+          BetterLyrics.DOM.pipSettings.baseFontSize = Math.max(10, Number(result.pipBaseFontSize) || BetterLyrics.Constants.PIP_TEXT_BASE_FONT_SIZE);
+          BetterLyrics.DOM.pipSettings.minFontSize = Math.max(8, Number(result.pipMinFontSize) || BetterLyrics.Constants.PIP_TEXT_MIN_FONT_SIZE);
+        });
+      } catch (_e) {}
+
       // 创建画布用于渲染歌词
       BetterLyrics.DOM.createPipCanvas();
       
@@ -838,8 +868,19 @@ BetterLyrics.DOM = {
       // 开始渲染循环
       BetterLyrics.DOM.startPipRendering();
       
+      // 尝试更新封面
+      try {
+        const vid = BetterLyrics.App?.lastVideoId;
+        BetterLyrics.DOM.updatePipCover(vid);
+      } catch (_e) {}
+      
       // 进入画中画模式
       BetterLyrics.DOM.enterPictureInPicture();
+      
+      // 初始显示当前歌曲名
+      if (BetterLyrics.DOM.currentSongTitle) {
+        BetterLyrics.DOM.pipLyricsText = BetterLyrics.DOM.currentSongTitle;
+      }
       
       BetterLyrics.DOM.floatingLyricsVisible = true;
       BetterLyrics.DOM.updateFloatingLyricsButton(true);
@@ -894,12 +935,13 @@ BetterLyrics.DOM = {
         BetterLyrics.DOM.pipLyricsText = text;
         BetterLyrics.Utils.log("[BetterLyrics] 更新画中画歌词:", text);
       } else {
-        // 如果没有当前歌词，尝试显示下一句
+        // 如果没有当前歌词，尝试显示下一句，否则显示歌曲名
         const nextLyric = BetterLyrics.DOM.getNextLyric();
         if (nextLyric) {
           BetterLyrics.DOM.pipLyricsText = nextLyric;
         } else {
-          BetterLyrics.DOM.pipLyricsText = "等待歌词...";
+          // BetterLyrics.DOM.pipLyricsText = BetterLyrics.DOM.currentSongTitle || "等待歌词...";
+          BetterLyrics.DOM.pipLyricsText = "~";
         }
       }
     } catch (error) {
@@ -937,8 +979,8 @@ BetterLyrics.DOM = {
     
     // 创建隐藏的画布元素
     BetterLyrics.DOM.pipCanvas = document.createElement("canvas");
-    BetterLyrics.DOM.pipCanvas.width = 400;
-    BetterLyrics.DOM.pipCanvas.height = 200;
+    BetterLyrics.DOM.pipCanvas.width = BetterLyrics.DOM.pipSettings.width;
+    BetterLyrics.DOM.pipCanvas.height = BetterLyrics.DOM.pipSettings.height;
     BetterLyrics.DOM.pipCanvas.style.position = "fixed";
     BetterLyrics.DOM.pipCanvas.style.top = "-9999px";
     BetterLyrics.DOM.pipCanvas.style.left = "-9999px";
@@ -961,8 +1003,8 @@ BetterLyrics.DOM = {
     
     // 创建视频元素
     BetterLyrics.DOM.pipVideoElement = document.createElement("video");
-    BetterLyrics.DOM.pipVideoElement.width = 400;
-    BetterLyrics.DOM.pipVideoElement.height = 200;
+    BetterLyrics.DOM.pipVideoElement.width = BetterLyrics.DOM.pipSettings.width;
+    BetterLyrics.DOM.pipVideoElement.height = BetterLyrics.DOM.pipSettings.height;
     BetterLyrics.DOM.pipVideoElement.muted = true;
     BetterLyrics.DOM.pipVideoElement.autoplay = true;
     BetterLyrics.DOM.pipVideoElement.loop = true;
@@ -984,6 +1026,75 @@ BetterLyrics.DOM = {
     });
     
     BetterLyrics.Utils.log("[BetterLyrics] 画中画视频元素创建完成");
+  },
+
+  /**
+   * 更新 PiP 封面图像
+   * @param {string} videoId
+   */
+  updatePipCover: function(videoId) {
+    try {
+      // 观察歌曲封面变化
+      const albumArt = document.querySelector(BetterLyrics.Constants.SONG_IMAGE_SELECTOR);
+      if (!albumArt) {
+        // 使用缩略图兜底
+        if (videoId) {
+          BetterLyrics.DOM.loadPipCoverSrc("https://img.youtube.com/vi/" + videoId + "/0.jpg");
+        }
+        return;
+      }
+
+      const computeSrc = () => {
+        const src = albumArt.getAttribute("src") || "";
+        if (!src || src.startsWith("data:image")) {
+          return videoId ? ("https://img.youtube.com/vi/" + videoId + "/0.jpg") : "";
+        }
+        return src;
+      };
+
+      const src = computeSrc();
+      if (src) {
+        BetterLyrics.DOM.loadPipCoverSrc(src);
+      }
+
+      // 绑定 observer 监听封面变化
+      if (BetterLyrics.DOM.pipCoverObserver) {
+        BetterLyrics.DOM.pipCoverObserver.disconnect();
+        BetterLyrics.DOM.pipCoverObserver = null;
+      }
+      const observer = new MutationObserver(() => {
+        const next = computeSrc();
+        if (next) {
+          BetterLyrics.DOM.loadPipCoverSrc(next);
+        }
+      });
+      observer.observe(albumArt, { attributes: true, attributeFilter: ["src"] });
+      BetterLyrics.DOM.pipCoverObserver = observer;
+    } catch (err) {
+      BetterLyrics.Utils.log("[BetterLyrics] 更新 PiP 封面失败:", err);
+    }
+  },
+
+  /**
+   * 异步加载封面
+   * @param {string} src
+   */
+  loadPipCoverSrc: function(src) {
+    try {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      BetterLyrics.DOM.pipCoverLoaded = false;
+      img.onload = () => {
+        BetterLyrics.DOM.pipCoverImage = img;
+        BetterLyrics.DOM.pipCoverLoaded = true;
+      };
+      img.onerror = () => {
+        BetterLyrics.DOM.pipCoverLoaded = false;
+      };
+      img.src = src;
+    } catch (err) {
+      BetterLyrics.Utils.log("[BetterLyrics] 加载 PiP 封面失败:", err);
+    }
   },
 
   /**
@@ -1015,16 +1126,54 @@ BetterLyrics.DOM = {
       // 清空画布
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       
-      // 设置背景
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      gradient.addColorStop(0, "rgba(0, 0, 0, 0.9)");
-      gradient.addColorStop(1, "rgba(0, 0, 0, 0.7)");
-      ctx.fillStyle = gradient;
+      // 背景
+      ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 绘制封面（可调宽度比，保持不超过方形高度）
+      const desiredCoverWidth = Math.round(canvas.width * BetterLyrics.DOM.pipSettings.coverRatio);
+      const coverWidth = Math.min(desiredCoverWidth, canvas.height);
+      const coverHeight = canvas.height;
+      const coverX = 0;
+      const coverY = 0;
+      if (BetterLyrics.DOM.pipCoverLoaded && BetterLyrics.DOM.pipCoverImage) {
+        // 背景模糊蒙层下的封面阴影底
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        // 将封面等比裁剪为覆盖左侧区域（letterbox 填充）
+        const img = BetterLyrics.DOM.pipCoverImage;
+        const imgRatio = img.width / img.height;
+        const targetRatio = coverWidth / coverHeight;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (imgRatio > targetRatio) {
+          // 图片更宽，裁左右
+          const newWidth = sh * targetRatio;
+          sx = (sw - newWidth) / 2;
+          sw = newWidth;
+        } else if (imgRatio < targetRatio) {
+          // 图片更高，裁上下
+          const newHeight = sw / targetRatio;
+          sy = (sh - newHeight) / 2;
+          sh = newHeight;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, coverX, coverY, coverWidth, coverHeight);
+        ctx.restore();
+      } else {
+        // 占位渐变
+        const gradient = ctx.createLinearGradient(0, 0, 0, coverHeight);
+        gradient.addColorStop(0, "#222");
+        gradient.addColorStop(1, "#111");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(coverX, coverY, coverWidth, coverHeight);
+      }
+
+      // 右侧信息区域背景
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(coverWidth, 0, canvas.width - coverWidth, canvas.height);
       
       // 设置文字样式
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+      // 字体大小将在下方根据内容自适应
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       
@@ -1035,16 +1184,46 @@ BetterLyrics.DOM = {
       ctx.shadowOffsetY = 2;
       
       // 绘制歌词文本
-      const text = BetterLyrics.DOM.pipLyricsText || "等待歌词...";
-      const maxWidth = canvas.width - 40;
-      const lines = BetterLyrics.DOM.wrapText(ctx, text, maxWidth);
-      
-      const lineHeight = 30;
-      const startY = (canvas.height - (lines.length - 1) * lineHeight) / 2;
-      
+      const text = BetterLyrics.DOM.pipLyricsText || BetterLyrics.DOM.currentSongTitle || "等待歌词...";
+      const padding = 16;
+      const textAreaX = coverWidth + padding;
+      const textAreaWidth = canvas.width - coverWidth - padding * 2;
+
+      // 根据内容自适应字体与行数，确保不裁切，不使用省略号
+      const baseSize = BetterLyrics.DOM.pipSettings.baseFontSize;
+      const minSize = BetterLyrics.DOM.pipSettings.minFontSize;
+      let fontSize = baseSize;
+      let lineHeight = BetterLyrics.DOM.pipSettings.lineHeight * (fontSize / baseSize);
+      let lines = [];
+      const maxLines = BetterLyrics.DOM.pipSettings.maxLines;
+
+      const setFont = size => {
+        ctx.font = `bold ${Math.round(size)}px system-ui, -apple-system, sans-serif`;
+      };
+
+      const fits = (size) => {
+        setFont(size);
+        const lh = BetterLyrics.DOM.pipSettings.lineHeight * (size / baseSize);
+        lines = BetterLyrics.DOM.wrapTextSmart(ctx, text, textAreaWidth, maxLines);
+        return lines.length <= maxLines && lines.length * lh <= (canvas.height - padding * 2);
+      };
+
+      // 尝试从基准向下收缩，直到适配
+      fontSize = baseSize;
+      while (!fits(fontSize) && fontSize > minSize) {
+        fontSize -= 1;
+      }
+      setFont(fontSize);
+      lineHeight = BetterLyrics.DOM.pipSettings.lineHeight * (fontSize / baseSize);
+      // 再次保证行数在限制内
+      lines = BetterLyrics.DOM.wrapTextSmart(ctx, text, textAreaWidth, maxLines);
+
+      // 垂直居中绘制
+      const textBlockHeight = (lines.length - 1) * lineHeight;
+      const startY = (canvas.height - textBlockHeight) / 2;
       lines.forEach((line, index) => {
         const y = startY + index * lineHeight;
-        ctx.fillText(line, canvas.width / 2, y);
+        ctx.fillText(line, textAreaX + textAreaWidth / 2, y);
       });
       
       // 重置阴影
@@ -1071,24 +1250,83 @@ BetterLyrics.DOM = {
    * @returns {string[]} 换行后的文本数组
    */
   wrapText: function(ctx, text, maxWidth) {
-    const words = text.split(" ");
-    const lines = [];
-    let currentLine = words[0];
-    
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i];
-      const width = ctx.measureText(currentLine + " " + word).width;
-      
-      if (width < maxWidth) {
-        currentLine += " " + word;
+    // 兼容旧方法，保留接口
+    return BetterLyrics.DOM.wrapTextSmart(ctx, text, maxWidth, Infinity);
+  },
+
+  /**
+   * 更智能的换行：
+   * - 支持 CJK 文本按字符换行
+   * - 对拉丁文按单词优先，必要时按字符拆分
+   * - 不添加省略号，超出部分自动进入下一行
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} text
+   * @param {number} maxWidth
+   * @param {number} maxLines
+   * @returns {string[]}
+   */
+  wrapTextSmart: function(ctx, text, maxWidth, maxLines) {
+    if (!text) return [""];
+    const isCJK = ch => /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(ch);
+    const tokens = [];
+    // 将文本拆成 token：连续的拉丁单词或单个 CJK 字符
+    let buffer = "";
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (isCJK(ch) || ch === "\n") {
+        if (buffer) {
+          tokens.push(buffer);
+          buffer = "";
+        }
+        if (ch === "\n") {
+          tokens.push("\n");
+        } else {
+          tokens.push(ch);
+        }
+      } else if (ch === " ") {
+        buffer += ch;
+        tokens.push(buffer);
+        buffer = "";
       } else {
-        lines.push(currentLine);
-        currentLine = word;
+        buffer += ch;
       }
     }
-    
-    lines.push(currentLine);
-    return lines;
+    if (buffer) tokens.push(buffer);
+
+    const lines = [];
+    let current = "";
+    tokens.forEach(tok => {
+      if (tok === "\n") {
+        lines.push(current);
+        current = "";
+        return;
+      }
+      const test = current ? current + tok : tok;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        // 若 token 本身过宽，则按字符拆分
+        if (ctx.measureText(tok).width > maxWidth) {
+          let piece = "";
+          for (let i = 0; i < tok.length; i++) {
+            const next = piece + tok[i];
+            if (ctx.measureText(next).width <= maxWidth) {
+              piece = next;
+            } else {
+              if (piece) lines.push(piece);
+              piece = tok[i];
+            }
+          }
+          current = piece;
+        } else {
+          current = tok;
+        }
+      }
+    });
+    if (current) lines.push(current);
+    // 限制最大行数（不加省略号，超出的行直接丢弃）
+    return lines.slice(0, Math.max(1, maxLines));
   },
 
   /**
